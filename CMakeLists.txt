@@ -1,0 +1,35 @@
+cmake_minimum_required(VERSION 3.16)
+project(harmony-mac-transfer CXX)
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+if(NOT CMAKE_BUILD_TYPE)
+  set(CMAKE_BUILD_TYPE Release)
+endif()
+add_compile_options(-Wall -Wextra)
+
+add_library(hmmtp_core src/mtp.cpp src/usb_transport.cpp)
+target_include_directories(hmmtp_core PUBLIC src)
+
+find_package(PkgConfig QUIET)
+if(PkgConfig_FOUND)
+  pkg_check_modules(LIBUSB libusb-1.0)
+endif()
+if(LIBUSB_FOUND)
+  message(STATUS "libusb found: ${LIBUSB_VERSION} (USB transport enabled)")
+  target_compile_definitions(hmmtp_core PRIVATE HM_HAVE_LIBUSB)
+  target_include_directories(hmmtp_core PRIVATE ${LIBUSB_INCLUDE_DIRS})
+  target_link_directories(hmmtp_core PUBLIC ${LIBUSB_LIBRARY_DIRS})
+  target_link_libraries(hmmtp_core PUBLIC ${LIBUSB_LIBRARIES})
+else()
+  message(WARNING "libusb not found: building without USB transport. "
+                  "On macOS run: brew install libusb")
+endif()
+
+add_executable(hmmtp src/main.cpp)
+target_link_libraries(hmmtp PRIVATE hmmtp_core)
+
+enable_testing()
+add_executable(mock_test tests/mock_test.cpp)
+target_link_libraries(mock_test PRIVATE hmmtp_core)
+add_test(NAME mock_test COMMAND mock_test)
