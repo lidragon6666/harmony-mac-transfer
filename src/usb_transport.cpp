@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <climits>
 #include <cstdio>
+#include <cstring>
 #include <cstdint>
 #include <sstream>
 #include <string>
@@ -225,20 +226,36 @@ public:
             throw Error("USB read received a null data pointer.");
         }
 
-        const int chunk = static_cast<int>(
-            std::min<std::size_t>(len, static_cast<std::size_t>(INT_MAX)));
-        int transferred = 0;
-        const int rc = libusb_bulk_transfer(
-            handle_, endpointIn_, data, chunk, &transferred, kTransferTimeoutMs);
+        // USB bulk transfers are packet based: the device may send a whole
+        // MTP container in one packet, and asking libusb for fewer bytes
+        // than the packet holds loses the rest. Always read into a large
+        // buffer and serve exact-size reads from it, keeping the leftover.
+        if (bufferOffset_ >= buffer_.size()) {
+            buffer_.assign(64 * 1024, 0);
+            int transferred = 0;
+            const int rc = libusb_bulk_transfer(
+                handle_, endpointIn_, buffer_.data(),
+                static_cast<int>(buffer_.size()), &transferred,
+                kTransferTimeoutMs);
+            if (rc == LIBUSB_ERROR_TIMEOUT) {
+                throw Error("USB read timed out after 30 seconds. Unlock the "
+                            "phone and select Transfer files.");
+            }
+            if (rc != LIBUSB_SUCCESS) {
+                throw Error(operationError("USB read failed", rc));
+            }
+            buffer_.resize(static_cast<std::size_t>(transferred));
+            bufferOffset_ = 0;
+            if (buffer_.empty()) {
+                return 0;
+            }
+        }
 
-        if (rc == LIBUSB_ERROR_TIMEOUT) {
-            throw Error("USB read timed out after 30 seconds. Unlock the phone "
-                        "and select Transfer files.");
-        }
-        if (rc != LIBUSB_SUCCESS) {
-            throw Error(operationError("USB read failed", rc));
-        }
-        return static_cast<std::size_t>(transferred);
+        const std::size_t available = buffer_.size() - bufferOffset_;
+        const std::size_t count = std::min(len, available);
+        std::memcpy(data, buffer_.data() + bufferOffset_, count);
+        bufferOffset_ += count;
+        return count;
     }
 
     std::string describe() const override {
@@ -258,6 +275,8 @@ private:
     uint8_t endpointOut_ = 0;
     bool detachedKernelDriver_ = false;
     bool claimed_ = false;
+    std::vector<uint8_t> buffer_;
+    std::size_t bufferOffset_ = 0;
 };
 
 struct DeviceList {
