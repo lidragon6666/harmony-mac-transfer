@@ -202,10 +202,20 @@ public:
             const int chunk = static_cast<int>(
                 std::min<std::size_t>(remaining, static_cast<std::size_t>(INT_MAX)));
             int transferred = 0;
-            const int rc = libusb_bulk_transfer(
-                handle_, endpointOut_,
-                const_cast<unsigned char*>(data + offset), chunk, &transferred,
-                kTransferTimeoutMs);
+            int rc = LIBUSB_ERROR_TIMEOUT;
+            // A halted bulk OUT endpoint (left by ptpcamerad or a previous
+            // wedged session) NAKs until timeout; clear the halt and retry.
+            for (int attempt = 0; attempt < 3 && rc == LIBUSB_ERROR_TIMEOUT;
+                 ++attempt) {
+                if (attempt > 0) {
+                    libusb_clear_halt(handle_, endpointOut_);
+                }
+                transferred = 0;
+                rc = libusb_bulk_transfer(
+                    handle_, endpointOut_,
+                    const_cast<unsigned char*>(data + offset), chunk,
+                    &transferred, attempt == 0 ? kTransferTimeoutMs : 5000);
+            }
 
             if (rc != LIBUSB_SUCCESS) {
                 throw Error(operationError("USB write failed", rc));
