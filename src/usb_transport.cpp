@@ -92,6 +92,11 @@ bool findMatchingInterface(const libusb_config_descriptor* config,
         return false;
     }
 
+    // Two passes: a standard PTP/MTP interface always wins. Huawei phones
+    // also expose vendor-specific (0xFF) interfaces such as HDC debugging,
+    // which must not be mistaken for MTP; they are only a fallback for
+    // devices whose MTP interface is vendor-class.
+    for (int pass = 0; pass < 2; ++pass) {
     for (uint8_t i = 0; i < config->bNumInterfaces; ++i) {
         const libusb_interface& interface = config->interface[i];
         for (int a = 0; a < interface.num_altsetting; ++a) {
@@ -104,7 +109,7 @@ bool findMatchingInterface(const libusb_config_descriptor* config,
                 vendorId == kHuaweiVendorId &&
                 alt.bInterfaceClass == 0xFF;
 
-            if (!standardPtp && !huaweiVendorInterface) {
+            if (pass == 0 ? !standardPtp : !huaweiVendorInterface) {
                 continue;
             }
 
@@ -132,6 +137,7 @@ bool findMatchingInterface(const libusb_config_descriptor* config,
                 return true;
             }
         }
+    }
     }
     return false;
 }
