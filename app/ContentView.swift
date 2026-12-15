@@ -6,7 +6,7 @@ import CMtpCore
 private struct WindowGlassBackground: NSViewRepresentable {
     func makeNSView(context: Context) -> NSVisualEffectView {
         let effectView = NSVisualEffectView()
-        effectView.material = .underWindowBackground
+        effectView.material = .fullScreenUI
         effectView.blendingMode = .behindWindow
         effectView.state = .active
         effectView.isEmphasized = false
@@ -14,9 +14,10 @@ private struct WindowGlassBackground: NSViewRepresentable {
     }
 
     func updateNSView(_ nsView: NSVisualEffectView, context: Context) {
-        nsView.material = .underWindowBackground
+        nsView.material = .fullScreenUI
         nsView.blendingMode = .behindWindow
         nsView.state = .active
+        nsView.isEmphasized = false
     }
 }
 
@@ -598,15 +599,30 @@ private struct GlassSurface: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .background(.thinMaterial, in: RoundedRectangle(
-                cornerRadius: cornerRadius,
-                style: .continuous
-            ))
+            .background {
+                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                    .fill(Color.primary.opacity(0.055))
+            }
             .overlay {
                 RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .strokeBorder(Color.primary.opacity(0.09), lineWidth: 1)
+                    .strokeBorder(Color.primary.opacity(0.12), lineWidth: 1)
             }
-            .shadow(color: .black.opacity(0.09), radius: 24, x: 0, y: 10)
+            .overlay {
+                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                    .strokeBorder(
+                        LinearGradient(
+                            colors: [
+                                Color.white.opacity(0.22),
+                                Color.white.opacity(0.025),
+                                Color.black.opacity(0.07)
+                            ],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        ),
+                        lineWidth: 0.7
+                    )
+            }
+            .shadow(color: .black.opacity(0.10), radius: 20, x: 0, y: 8)
     }
 }
 
@@ -629,7 +645,7 @@ private struct GlassIconButton: View {
         Button(role: role, action: action) {
             Image(systemName: symbol)
                 .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(prominent ? Color.white : Color.primary.opacity(0.82))
+                .foregroundStyle(prominent ? Color.white : Color.primary.opacity(0.88))
                 .frame(width: 34, height: 34)
                 .background {
                     RoundedRectangle(cornerRadius: 11, style: .continuous)
@@ -637,7 +653,10 @@ private struct GlassIconButton: View {
                 }
                 .overlay {
                     RoundedRectangle(cornerRadius: 11, style: .continuous)
-                        .strokeBorder(Color.white.opacity(prominent ? 0.16 : 0.42), lineWidth: 1)
+                        .strokeBorder(
+                            Color.primary.opacity(prominent ? 0.14 : 0.12),
+                            lineWidth: 1
+                        )
                 }
                 .scaleEffect(isHovering ? 1.045 : 1)
                 .animation(.easeOut(duration: 0.16), value: isHovering)
@@ -653,7 +672,7 @@ private struct GlassIconButton: View {
                 ? Color.accentColor.opacity(0.95)
                 : Color.accentColor.opacity(0.82)
         }
-        return Color.primary.opacity(isHovering ? 0.105 : 0.055)
+        return Color.primary.opacity(isHovering ? 0.09 : 0.045)
     }
 }
 
@@ -762,10 +781,6 @@ struct ContentView: View {
             WindowGlassBackground()
                 .ignoresSafeArea()
 
-            auroraBackground
-                .ignoresSafeArea()
-                .allowsHitTesting(false)
-
             VStack(spacing: 18) {
                 header
 
@@ -826,32 +841,6 @@ struct ContentView: View {
         }
     }
 
-    private var auroraBackground: some View {
-        GeometryReader { proxy in
-            ZStack {
-                Ellipse()
-                    .fill(Color.indigo.opacity(0.045))
-                    .frame(width: proxy.size.width * 0.74, height: proxy.size.height * 0.66)
-                    .blur(radius: 100)
-                    .offset(x: -proxy.size.width * 0.27, y: -proxy.size.height * 0.35)
-
-                Ellipse()
-                    .fill(Color.purple.opacity(0.035))
-                    .frame(width: proxy.size.width * 0.72, height: proxy.size.height * 0.65)
-                    .blur(radius: 110)
-                    .offset(x: proxy.size.width * 0.34, y: -proxy.size.height * 0.31)
-
-                Ellipse()
-                    .fill(Color.teal.opacity(0.035))
-                    .frame(width: proxy.size.width * 0.76, height: proxy.size.height * 0.75)
-                    .blur(radius: 105)
-                    .offset(x: proxy.size.width * 0.08, y: proxy.size.height * 0.43)
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .clipped()
-        }
-    }
-
     private var header: some View {
         HStack(spacing: 16) {
             VStack(alignment: .leading, spacing: 3) {
@@ -862,6 +851,7 @@ struct ContentView: View {
                 Text("Move files between your Mac and phone")
                     .font(.system(size: 11, weight: .regular))
                     .foregroundStyle(.secondary)
+                    .shadow(color: .black.opacity(0.12), radius: 1, x: 0, y: 1)
             }
 
             Spacer(minLength: 18)
@@ -919,8 +909,8 @@ struct ContentView: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
-        .background(.thinMaterial, in: Capsule())
-        .overlay(Capsule().strokeBorder(Color.primary.opacity(0.07), lineWidth: 1))
+        .background(Color.primary.opacity(0.055), in: Capsule())
+        .overlay(Capsule().strokeBorder(Color.primary.opacity(0.12), lineWidth: 1))
         .accessibilityElement(children: .combine)
     }
 
@@ -930,7 +920,7 @@ struct ContentView: View {
                 Text("Storage")
                     .foregroundStyle(.secondary)
                 Text("\(formatBytes(model.storageFree)) free")
-                    .foregroundStyle(.primary.opacity(0.82))
+                    .foregroundStyle(.primary.opacity(0.88))
             }
             .font(.system(size: 10, weight: .medium))
             .lineLimit(1)
@@ -941,10 +931,10 @@ struct ContentView: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 7)
-        .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
+        .background(Color.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 13, style: .continuous))
         .overlay {
             RoundedRectangle(cornerRadius: 13, style: .continuous)
-                .strokeBorder(Color.primary.opacity(0.07), lineWidth: 1)
+                .strokeBorder(Color.primary.opacity(0.12), lineWidth: 1)
         }
         .help("\(formatBytes(model.storageFree)) free of \(formatBytes(model.storageCapacity))")
     }
@@ -968,7 +958,7 @@ struct ContentView: View {
             }
 
             Rectangle()
-                .fill(Color.primary.opacity(0.07))
+                .fill(Color.primary.opacity(0.10))
                 .frame(height: 1)
                 .padding(.top, 14)
                 .padding(.bottom, 8)
@@ -1012,7 +1002,7 @@ struct ContentView: View {
             }
 
             Rectangle()
-                .fill(Color.primary.opacity(0.07))
+                .fill(Color.primary.opacity(0.10))
                 .frame(height: 1)
                 .padding(.top, 14)
                 .padding(.bottom, 8)
@@ -1074,6 +1064,7 @@ struct ContentView: View {
                 Text(subtitle)
                     .font(.system(size: 10, weight: .regular))
                     .foregroundStyle(.secondary)
+                    .shadow(color: .black.opacity(0.12), radius: 1, x: 0, y: 1)
                     .lineLimit(1)
                     .truncationMode(.middle)
             }
@@ -1098,6 +1089,7 @@ struct ContentView: View {
             Text("Unlock your phone and choose “Transfer files”\nfrom the USB notification.")
                 .font(.system(size: 11))
                 .foregroundStyle(.secondary)
+                .shadow(color: .black.opacity(0.12), radius: 1, x: 0, y: 1)
                 .multilineTextAlignment(.center)
                 .lineSpacing(3)
 
@@ -1109,8 +1101,8 @@ struct ContentView: View {
                     .foregroundStyle(.primary)
                     .padding(.horizontal, 14)
                     .padding(.vertical, 9)
-                    .background(.thinMaterial, in: Capsule())
-                    .overlay(Capsule().strokeBorder(Color.primary.opacity(0.08), lineWidth: 1))
+                    .background(Color.primary.opacity(0.055), in: Capsule())
+                    .overlay(Capsule().strokeBorder(Color.primary.opacity(0.12), lineWidth: 1))
             }
             .buttonStyle(.plain)
             .disabled(model.isBusy)
@@ -1191,6 +1183,7 @@ struct ContentView: View {
                         .font(.system(size: 10, weight: .medium, design: .rounded))
                         .monospacedDigit()
                         .foregroundStyle(.secondary)
+
                 }
 
                 ProgressView(value: progress)
