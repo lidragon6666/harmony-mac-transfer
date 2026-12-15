@@ -456,6 +456,12 @@ std::unique_ptr<Transport> openUsbTransport(uint16_t vid, uint16_t pid) {
             }
         }
 
+        // Clear any halted endpoints left by a previous session or by
+        // macOS ptpcamerad; a halted bulk OUT endpoint NAKs writes until
+        // the transfer times out.
+        libusb_clear_halt(handle, interfaceMatch.endpointOut);
+        libusb_clear_halt(handle, interfaceMatch.endpointIn);
+
         libusb_free_config_descriptor(config);
         auto transport = std::unique_ptr<UsbTransport>(new UsbTransport(
             handle, interfaceMatch.number, interfaceMatch.alternateSetting,
