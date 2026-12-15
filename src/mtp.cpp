@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <cerrno>
+#include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <fstream>
 #include <iomanip>
@@ -350,7 +352,14 @@ void Session::sendCommand(uint16_t op, const std::vector<uint32_t>& params) {
         }
     }
     const std::vector<uint8_t> command = makeCommand(op, tid_, params);
+    if (std::getenv("HMTP_DEBUG")) {
+        std::fprintf(stderr, "[debug] -> op 0x%04x tid %u (%zu bytes)\n",
+                     op, tid_, command.size());
+    }
     t_->write(command.data(), command.size());
+    if (std::getenv("HMTP_DEBUG")) {
+        std::fprintf(stderr, "[debug] command written, waiting for response\n");
+    }
 }
 
 Session::Response Session::readResponse(
@@ -374,6 +383,11 @@ Session::Response Session::readResponse(
     uint16_t code = 0;
     uint32_t transaction = 0;
     readHeader(length, type, code, transaction);
+    if (std::getenv("HMTP_DEBUG")) {
+        std::fprintf(stderr,
+                     "[debug] <- container len %u type %u code 0x%04x tid %u\n",
+                     length, type, code, transaction);
+    }
 
     if (transaction != tid_) {
         std::ostringstream out;
