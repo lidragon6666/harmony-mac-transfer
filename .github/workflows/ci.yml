@@ -1,0 +1,21 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  build:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies
+        run: brew install libusb cmake pkg-config
+      - name: Build core + CLI and run mock tests
+        run: |
+          cmake -S . -B build
+          cmake --build build
+          ./build/mock_test
+      - name: Build SwiftUI app
+        run: swift build -c release
