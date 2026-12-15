@@ -548,9 +548,13 @@ void Session::close() {
         return;
     }
 
-    sendCommand(0x1003, {});
-    const Response response = readResponse(nullptr, nullptr, nullptr);
-    throwResponseError(response.code, "CloseSession");
+    // HarmonyOS does not reliably answer CloseSession; waiting for the
+    // response hangs the CLI on exit. Send it best-effort and move on --
+    // a leftover session is handled by open() via SessionAlreadyOpened.
+    try {
+        sendCommand(0x1003, {});
+    } catch (...) {
+    }
     open_ = false;
 }
 
