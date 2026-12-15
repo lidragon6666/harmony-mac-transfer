@@ -533,6 +533,12 @@ void Session::open() {
 
     sendCommand(0x1002, {1});
     const Response response = readResponse(nullptr, nullptr, nullptr);
+    // HarmonyOS keeps the session open across USB re-claims if the previous
+    // CloseSession never landed; SessionAlreadyOpened means we can proceed.
+    if (response.code == 0x201e) {
+        open_ = true;
+        return;
+    }
     throwResponseError(response.code, "OpenSession");
     open_ = true;
 }
