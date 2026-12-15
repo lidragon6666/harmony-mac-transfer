@@ -1,6 +1,45 @@
+import AppKit
 import Foundation
 import SwiftUI
 import CMtpCore
+
+private struct WindowGlassBackground: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSVisualEffectView {
+        let effectView = NSVisualEffectView()
+        effectView.material = .underWindowBackground
+        effectView.blendingMode = .behindWindow
+        effectView.state = .active
+        effectView.isEmphasized = false
+        return effectView
+    }
+
+    func updateNSView(_ nsView: NSVisualEffectView, context: Context) {
+        nsView.material = .underWindowBackground
+        nsView.blendingMode = .behindWindow
+        nsView.state = .active
+    }
+}
+
+private struct WindowConfigurator: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSView {
+        WindowConfiguratorView()
+    }
+
+    func updateNSView(_ nsView: NSView, context: Context) {}
+}
+
+private final class WindowConfiguratorView: NSView {
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        guard let window else { return }
+
+        window.isOpaque = false
+        window.backgroundColor = .clear
+        window.titlebarAppearsTransparent = true
+        window.titleVisibility = .hidden
+        window.styleMask.insert(.fullSizeContentView)
+    }
+}
 
 private struct PhoneEntry: Codable, Identifiable, Hashable {
     let name: String
@@ -559,13 +598,13 @@ private struct GlassSurface: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .background(.ultraThinMaterial, in: RoundedRectangle(
+            .background(.thinMaterial, in: RoundedRectangle(
                 cornerRadius: cornerRadius,
                 style: .continuous
             ))
             .overlay {
                 RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .strokeBorder(Color.primary.opacity(0.075), lineWidth: 1)
+                    .strokeBorder(Color.primary.opacity(0.09), lineWidth: 1)
             }
             .shadow(color: .black.opacity(0.09), radius: 24, x: 0, y: 10)
     }
@@ -720,7 +759,12 @@ struct ContentView: View {
 
     var body: some View {
         ZStack {
+            WindowGlassBackground()
+                .ignoresSafeArea()
+
             auroraBackground
+                .ignoresSafeArea()
+                .allowsHitTesting(false)
 
             VStack(spacing: 18) {
                 header
@@ -742,6 +786,10 @@ struct ContentView: View {
                     .transition(.move(edge: .bottom).combined(with: .opacity))
                     .zIndex(2)
             }
+        }
+        .background {
+            WindowConfigurator()
+                .allowsHitTesting(false)
         }
         .frame(minWidth: 820, minHeight: 560)
         .animation(.spring(response: 0.42, dampingFraction: 0.88), value: model.connected)
@@ -781,29 +829,26 @@ struct ContentView: View {
     private var auroraBackground: some View {
         GeometryReader { proxy in
             ZStack {
-                Color(nsColor: .windowBackgroundColor)
-
                 Ellipse()
-                    .fill(Color.indigo.opacity(0.29))
+                    .fill(Color.indigo.opacity(0.045))
                     .frame(width: proxy.size.width * 0.74, height: proxy.size.height * 0.66)
                     .blur(radius: 100)
                     .offset(x: -proxy.size.width * 0.27, y: -proxy.size.height * 0.35)
 
                 Ellipse()
-                    .fill(Color.purple.opacity(0.21))
+                    .fill(Color.purple.opacity(0.035))
                     .frame(width: proxy.size.width * 0.72, height: proxy.size.height * 0.65)
                     .blur(radius: 110)
                     .offset(x: proxy.size.width * 0.34, y: -proxy.size.height * 0.31)
 
                 Ellipse()
-                    .fill(Color.teal.opacity(0.17))
+                    .fill(Color.teal.opacity(0.035))
                     .frame(width: proxy.size.width * 0.76, height: proxy.size.height * 0.75)
                     .blur(radius: 105)
                     .offset(x: proxy.size.width * 0.08, y: proxy.size.height * 0.43)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .clipped()
-            .ignoresSafeArea()
         }
     }
 
