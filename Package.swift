@@ -17,13 +17,13 @@ let package = Package(
         .target(
             name: "CMtpCore",
             path: "src",
+            exclude: [
+                "main.cpp"
+            ],
             sources: [
                 "mtp.cpp",
                 "usb_transport.cpp",
                 "bridge.cpp"
-            ],
-            exclude: [
-                "main.cpp"
             ],
             publicHeadersPath: "include",
             cxxSettings: [
