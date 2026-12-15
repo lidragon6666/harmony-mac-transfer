@@ -436,12 +436,13 @@ private final class TransferModel: ObservableObject {
         guard !files.isEmpty else { return }
 
         let destination = localURL
+        let currentPhonePath = phonePath
         isBusy = true
         queue.async { [weak self] in
             for file in files {
-                let remotePath = phonePath == "/"
+                let remotePath = currentPhonePath == "/"
                     ? "/\(file.name)"
-                    : "\(phonePath)/\(file.name)"
+                    : "\(currentPhonePath)/\(file.name)"
                 let localPath = destination
                     .appendingPathComponent(file.name)
                     .path
@@ -520,13 +521,14 @@ private final class TransferModel: ObservableObject {
         let entries = phoneEntries.filter {
             phoneSelection.contains($0.handle)
         }
+        let currentPhonePath = phonePath
         isBusy = true
 
         queue.async { [weak self] in
             for entry in entries {
-                let path = self?.phonePath == "/"
+                let path = currentPhonePath == "/"
                     ? "/\(entry.name)"
-                    : "\(self?.phonePath ?? "/")/\(entry.name)"
+                    : "\(currentPhonePath)/\(entry.name)"
 
                 var errorPointer: UnsafeMutablePointer<CChar>?
                 let result = path.withCString {
