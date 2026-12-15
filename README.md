@@ -13,12 +13,15 @@ core plus a CLI (`hmmtp`). A GUI is planned as a later phase.
   delete, path resolution, Chinese filenames, >4 GiB files, progress + cancel.
 - USB transport via libusb.
 - Mock-device test suite (no phone needed).
-- Not yet verified on real hardware — first real-device test pending.
+- **Verified on real hardware** (2026-12-15): Huawei Mate 90 Pro
+  (CMS-AL20, HarmonyOS 7.0.0.115) on an Apple Silicon Mac. Device info,
+  storages, listing (incl. DCIM and the gallery folder, Chinese names),
+  upload/download/delete round-trip all work.
 
 ## Build (macOS)
 
 ```sh
-brew install libusb cmake
+brew install libusb cmake pkg-config
 cmake -S . -B build
 cmake --build build
 ./build/mock_test   # sanity check, no phone needed
@@ -28,10 +31,13 @@ cmake --build build
 
 1. Unlock the phone, connect it to the Mac with a data cable
    (USB 3 cable for full speed; the bundled cable may be USB 2.0 only).
-2. On the phone, choose USB mode **Transfer files**.
-   Note: in this mode the gallery is hidden; **Transfer photos** mode shows
-   only the gallery. This is the phone's MTP presentation policy.
-3. Quit Photos / Image Capture if they grab the device.
+2. On the phone, choose USB mode **Transfer files**. On the Mate 90 Pro
+   this exposes everything, including DCIM and the gallery folder.
+3. Quit Photos / Image Capture if they grab the device. macOS's
+   `ptpcamerad` may also claim the PTP interface and make the first write
+   time out; if that happens run:
+   `launchctl bootout gui/$(id -u)/com.apple.ptpcamerad; pkill -9 ptpcamerad`
+   (auto-launch returns after reboot), replug the phone, and retry.
 
 ```sh
 ./build/hmmtp detect
