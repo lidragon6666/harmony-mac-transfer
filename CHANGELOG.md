@@ -7,6 +7,8 @@ versioning follows [SemVer](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- Frosted-glass minimalist GUI redesign: aurora gradient backdrop, glass
+  panes/pills/capsule progress, animated waiting state.
 - SwiftUI dual-pane GUI (`HarmonyTransfer.app`): auto-detect/auto-connect
   while the app is open, multi-select upload/download/delete, progress
   and status bar, app icon, bundled libusb, ad-hoc signing.

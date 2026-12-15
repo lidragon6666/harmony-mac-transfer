@@ -554,23 +554,198 @@ private final class TransferModel: ObservableObject {
     }
 }
 
+private struct GlassSurface: ViewModifier {
+    var cornerRadius: CGFloat
+
+    func body(content: Content) -> some View {
+        content
+            .background(.ultraThinMaterial, in: RoundedRectangle(
+                cornerRadius: cornerRadius,
+                style: .continuous
+            ))
+            .overlay {
+                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                    .strokeBorder(Color.primary.opacity(0.075), lineWidth: 1)
+            }
+            .shadow(color: .black.opacity(0.09), radius: 24, x: 0, y: 10)
+    }
+}
+
+private extension View {
+    func glassSurface(cornerRadius: CGFloat = 24) -> some View {
+        modifier(GlassSurface(cornerRadius: cornerRadius))
+    }
+}
+
+private struct GlassIconButton: View {
+    let symbol: String
+    let title: String
+    var prominent = false
+    var role: ButtonRole? = nil
+    let action: () -> Void
+
+    @State private var isHovering = false
+
+    var body: some View {
+        Button(role: role, action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(prominent ? Color.white : Color.primary.opacity(0.82))
+                .frame(width: 34, height: 34)
+                .background {
+                    RoundedRectangle(cornerRadius: 11, style: .continuous)
+                        .fill(backgroundColor)
+                }
+                .overlay {
+                    RoundedRectangle(cornerRadius: 11, style: .continuous)
+                        .strokeBorder(Color.white.opacity(prominent ? 0.16 : 0.42), lineWidth: 1)
+                }
+                .scaleEffect(isHovering ? 1.045 : 1)
+                .animation(.easeOut(duration: 0.16), value: isHovering)
+        }
+        .buttonStyle(.plain)
+        .help(title)
+        .onHover { isHovering = $0 }
+    }
+
+    private var backgroundColor: Color {
+        if prominent {
+            return isHovering
+                ? Color.accentColor.opacity(0.95)
+                : Color.accentColor.opacity(0.82)
+        }
+        return Color.primary.opacity(isHovering ? 0.105 : 0.055)
+    }
+}
+
+private struct FileRow: View {
+    let name: String
+    let isFolder: Bool
+    let size: UInt64
+    let isSelected: Bool
+    let onDoubleClick: () -> Void
+
+    @State private var isHovering = false
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: isFolder ? "folder.fill" : "doc.fill")
+                .font(.system(size: 14, weight: .medium))
+                .foregroundStyle(isFolder ? Color.orange : Color.secondary)
+                .frame(width: 34, height: 34)
+                .background {
+                    RoundedRectangle(cornerRadius: 11, style: .continuous)
+                        .fill(isFolder
+                              ? Color.orange.opacity(0.13)
+                              : Color.primary.opacity(0.055))
+                }
+
+            Text(name)
+                .font(.system(size: 13, weight: isFolder ? .medium : .regular))
+                .foregroundStyle(.primary)
+                .lineLimit(1)
+
+            Spacer(minLength: 12)
+
+            if !isFolder {
+                Text(formatBytes(size))
+                    .font(.system(size: 11, weight: .regular, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 5)
+        .contentShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
+        .background {
+            RoundedRectangle(cornerRadius: 13, style: .continuous)
+                .fill(rowColor)
+        }
+        .overlay {
+            RoundedRectangle(cornerRadius: 13, style: .continuous)
+                .strokeBorder(
+                    isSelected ? Color.accentColor.opacity(0.18) : .clear,
+                    lineWidth: 1
+                )
+        }
+        .onHover { isHovering = $0 }
+        .onTapGesture(count: 2, perform: onDoubleClick)
+        .animation(.easeOut(duration: 0.14), value: isSelected)
+        .animation(.easeOut(duration: 0.14), value: isHovering)
+    }
+
+    private var rowColor: Color {
+        if isSelected {
+            return Color.accentColor.opacity(0.14)
+        }
+        return Color.primary.opacity(isHovering ? 0.055 : 0.001)
+    }
+}
+
+private struct WaitingPulse: View {
+    @State private var isExpanded = false
+
+    var body: some View {
+        ZStack {
+            Circle()
+                .stroke(Color.accentColor.opacity(0.16), lineWidth: 1)
+                .frame(width: 90, height: 90)
+                .scaleEffect(isExpanded ? 1.3 : 0.82)
+                .opacity(isExpanded ? 0 : 0.8)
+
+            Circle()
+                .fill(.ultraThinMaterial)
+                .frame(width: 70, height: 70)
+                .overlay {
+                    Image(systemName: "iphone")
+                        .font(.system(size: 27, weight: .light))
+                        .foregroundStyle(Color.accentColor.opacity(0.8))
+                }
+                .overlay {
+                    Circle().strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
+                }
+        }
+        .frame(width: 120, height: 120)
+        .onAppear {
+            withAnimation(.easeOut(duration: 2.2).repeatForever(autoreverses: false)) {
+                isExpanded = true
+            }
+        }
+    }
+}
+
 struct ContentView: View {
     @StateObject private var model = TransferModel()
 
     var body: some View {
-        VStack(spacing: 0) {
-            toolbar
-            Divider()
+        ZStack {
+            auroraBackground
 
-            HStack(spacing: 0) {
-                localPane
-                Divider()
-                phonePane
+            VStack(spacing: 18) {
+                header
+
+                HStack(spacing: 14) {
+                    localPane
+                    phonePane
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+                footer
             }
+            .padding(22)
 
-            Divider()
-            statusBar
+            if let progress = model.progress {
+                transferCapsule(progress: progress)
+                    .frame(maxHeight: .infinity, alignment: .bottom)
+                    .padding(.bottom, 18)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                    .zIndex(2)
+            }
         }
+        .frame(minWidth: 820, minHeight: 560)
+        .animation(.spring(response: 0.42, dampingFraction: 0.88), value: model.connected)
+        .animation(.easeInOut(duration: 0.24), value: model.progress != nil)
         .alert(
             "Error",
             isPresented: Binding(
@@ -603,236 +778,385 @@ struct ContentView: View {
         }
     }
 
-    private var toolbar: some View {
-        HStack(spacing: 10) {
-            Button(model.connected ? "Disconnect" : "Connect") {
-                if model.connected {
-                    model.disconnect()
-                } else {
-                    model.connect()
+    private var auroraBackground: some View {
+        GeometryReader { proxy in
+            ZStack {
+                Color(nsColor: .windowBackgroundColor)
+
+                Ellipse()
+                    .fill(Color.indigo.opacity(0.29))
+                    .frame(width: proxy.size.width * 0.74, height: proxy.size.height * 0.66)
+                    .blur(radius: 100)
+                    .offset(x: -proxy.size.width * 0.27, y: -proxy.size.height * 0.35)
+
+                Ellipse()
+                    .fill(Color.purple.opacity(0.21))
+                    .frame(width: proxy.size.width * 0.72, height: proxy.size.height * 0.65)
+                    .blur(radius: 110)
+                    .offset(x: proxy.size.width * 0.34, y: -proxy.size.height * 0.31)
+
+                Ellipse()
+                    .fill(Color.teal.opacity(0.17))
+                    .frame(width: proxy.size.width * 0.76, height: proxy.size.height * 0.75)
+                    .blur(radius: 105)
+                    .offset(x: proxy.size.width * 0.08, y: proxy.size.height * 0.43)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .clipped()
+            .ignoresSafeArea()
+        }
+    }
+
+    private var header: some View {
+        HStack(spacing: 16) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text("HarmonyTransfer")
+                    .font(.system(size: 16, weight: .semibold, design: .rounded))
+                    .tracking(-0.25)
+
+                Text("Move files between your Mac and phone")
+                    .font(.system(size: 11, weight: .regular))
+                    .foregroundStyle(.secondary)
+            }
+
+            Spacer(minLength: 18)
+
+            connectionPill
+
+            if model.connected {
+                storageIndicator
+                    .transition(.opacity.combined(with: .move(edge: .trailing)))
+            }
+
+            HStack(spacing: 7) {
+                GlassIconButton(
+                    symbol: model.connected ? "cable.connector.slash" : "cable.connector",
+                    title: model.connected ? "Disconnect" : "Connect"
+                ) {
+                    if model.connected {
+                        model.disconnect()
+                    } else {
+                        model.connect()
+                    }
+                }
+                .disabled(model.isBusy)
+
+                GlassIconButton(symbol: "arrow.clockwise", title: "Refresh") {
+                    model.refreshLocal()
+                    if model.connected {
+                        model.refreshPhone()
+                    }
+                }
+                .disabled(model.isBusy)
+            }
+        }
+        .padding(.horizontal, 17)
+        .padding(.vertical, 13)
+        .glassSurface(cornerRadius: 21)
+    }
+
+    private var connectionPill: some View {
+        HStack(spacing: 8) {
+            Circle()
+                .fill(model.connected ? Color.green : (model.isBusy ? Color.orange : Color.secondary.opacity(0.65)))
+                .frame(width: 7, height: 7)
+                .shadow(color: model.connected ? .green.opacity(0.45) : .clear, radius: 5)
+
+            Text(model.connected ? model.deviceModel : (model.isBusy ? "Connecting" : "Waiting for phone"))
+                .font(.system(size: 11, weight: .medium))
+                .lineLimit(1)
+
+            if model.isBusy {
+                ProgressView()
+                    .controlSize(.mini)
+                    .scaleEffect(0.75)
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .background(.thinMaterial, in: Capsule())
+        .overlay(Capsule().strokeBorder(Color.primary.opacity(0.07), lineWidth: 1))
+        .accessibilityElement(children: .combine)
+    }
+
+    private var storageIndicator: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            HStack(spacing: 4) {
+                Text("Storage")
+                    .foregroundStyle(.secondary)
+                Text("\(formatBytes(model.storageFree)) free")
+                    .foregroundStyle(.primary.opacity(0.82))
+            }
+            .font(.system(size: 10, weight: .medium))
+            .lineLimit(1)
+
+            ProgressView(value: storageFraction)
+                .tint(.teal)
+                .frame(width: 112)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 7)
+        .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 13, style: .continuous)
+                .strokeBorder(Color.primary.opacity(0.07), lineWidth: 1)
+        }
+        .help("\(formatBytes(model.storageFree)) free of \(formatBytes(model.storageCapacity))")
+    }
+
+    private var storageFraction: Double {
+        guard model.storageCapacity > 0 else { return 0 }
+        return min(max(Double(model.storageCapacity - min(model.storageFree, model.storageCapacity)) / Double(model.storageCapacity), 0), 1)
+    }
+
+    private var localPane: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            paneHeading(
+                title: "Mac",
+                subtitle: model.localPathLabel,
+                symbol: "desktopcomputer",
+                accent: .indigo
+            ) {
+                model.goUpLocal()
+            } canGoUp: {
+                model.canGoUpLocally
+            }
+
+            Rectangle()
+                .fill(Color.primary.opacity(0.07))
+                .frame(height: 1)
+                .padding(.top, 14)
+                .padding(.bottom, 8)
+
+            List(selection: $model.localSelection) {
+                ForEach(model.localEntries) { entry in
+                    FileRow(
+                        name: entry.name,
+                        isFolder: entry.isFolder,
+                        size: entry.size,
+                        isSelected: model.localSelection.contains(entry.id)
+                    ) {
+                        model.enterLocal(entry)
+                    }
+                    .tag(entry.id)
+                    .listRowInsets(EdgeInsets(top: 2, leading: 8, bottom: 2, trailing: 8))
+                    .listRowSeparator(.hidden)
+                    .listRowBackground(Color.clear)
                 }
             }
-            .disabled(model.isBusy)
+            .listStyle(.plain)
+            .scrollContentBackground(.hidden)
+            .background(Color.clear)
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .glassSurface(cornerRadius: 25)
+    }
 
-            Button("Refresh") {
-                model.refreshLocal()
-                if model.connected {
-                    model.refreshPhone()
+    private var phonePane: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            paneHeading(
+                title: "Phone",
+                subtitle: model.connected ? model.phonePath : "USB device",
+                symbol: "iphone",
+                accent: .teal
+            ) {
+                model.goUpPhone()
+            } canGoUp: {
+                model.connected && model.phonePath != "/"
+            }
+
+            Rectangle()
+                .fill(Color.primary.opacity(0.07))
+                .frame(height: 1)
+                .padding(.top, 14)
+                .padding(.bottom, 8)
+
+            if model.connected {
+                List(selection: $model.phoneSelection) {
+                    ForEach(model.phoneEntries) { entry in
+                        FileRow(
+                            name: entry.name,
+                            isFolder: entry.isFolder,
+                            size: entry.size,
+                            isSelected: model.phoneSelection.contains(entry.handle)
+                        ) {
+                            model.enterPhone(entry)
+                        }
+                        .tag(entry.handle)
+                        .listRowInsets(EdgeInsets(top: 2, leading: 8, bottom: 2, trailing: 8))
+                        .listRowSeparator(.hidden)
+                        .listRowBackground(Color.clear)
+                    }
                 }
+                .listStyle(.plain)
+                .scrollContentBackground(.hidden)
+                .background(Color.clear)
+                .transition(.opacity)
+            } else {
+                waitingState
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .transition(.opacity)
             }
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .glassSurface(cornerRadius: 25)
+    }
+
+    private func paneHeading(
+        title: String,
+        subtitle: String,
+        symbol: String,
+        accent: Color,
+        action: @escaping () -> Void,
+        canGoUp: @escaping () -> Bool
+    ) -> some View {
+        HStack(spacing: 11) {
+            Image(systemName: symbol)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(accent)
+                .frame(width: 34, height: 34)
+                .background(accent.opacity(0.12), in: RoundedRectangle(
+                    cornerRadius: 11,
+                    style: .continuous
+                ))
+
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title)
+                    .font(.system(size: 13, weight: .semibold))
+
+                Text(subtitle)
+                    .font(.system(size: 10, weight: .regular))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            }
+
+            Spacer(minLength: 8)
+
+            GlassIconButton(symbol: "arrow.up", title: "Go to parent folder", action: action)
+                .disabled(!canGoUp())
+        }
+    }
+
+    private var waitingState: some View {
+        VStack(spacing: 13) {
+            Spacer(minLength: 0)
+
+            WaitingPulse()
+
+            Text("Your phone will appear here")
+                .font(.system(size: 15, weight: .medium, design: .rounded))
+                .tracking(-0.15)
+
+            Text("Unlock your phone and choose “Transfer files”\nfrom the USB notification.")
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .lineSpacing(3)
+
+            Button {
+                model.connect()
+            } label: {
+                Label("Connect", systemImage: "cable.connector")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(.primary)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 9)
+                    .background(.thinMaterial, in: Capsule())
+                    .overlay(Capsule().strokeBorder(Color.primary.opacity(0.08), lineWidth: 1))
+            }
+            .buttonStyle(.plain)
             .disabled(model.isBusy)
+            .padding(.top, 3)
 
-            Divider()
-                .frame(height: 20)
+            Spacer(minLength: 0)
+        }
+        .frame(maxWidth: .infinity)
+    }
 
-            Button("Upload") {
-                model.uploadSelected()
+    private var footer: some View {
+        HStack(spacing: 12) {
+            HStack(spacing: 8) {
+                GlassIconButton(
+                    symbol: "arrow.up",
+                    title: "Upload selected files to phone",
+                    prominent: true
+                ) {
+                    model.uploadSelected()
+                }
+                .disabled(model.isBusy || !model.connected || model.localSelection.isEmpty)
+
+                Text("Upload")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(.secondary)
+
+                Rectangle()
+                    .fill(Color.primary.opacity(0.12))
+                    .frame(width: 1, height: 22)
+                    .padding(.horizontal, 4)
+
+                GlassIconButton(
+                    symbol: "arrow.down",
+                    title: "Download selected files to Mac",
+                    prominent: true
+                ) {
+                    model.downloadSelected()
+                }
+                .disabled(model.isBusy || !model.connected || model.phoneSelection.isEmpty)
+
+                Text("Download")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(.secondary)
             }
-            .disabled(
-                model.isBusy ||
-                !model.connected ||
-                model.localSelection.isEmpty
-            )
 
-            Button("Download") {
-                model.downloadSelected()
-            }
-            .disabled(
-                model.isBusy ||
-                !model.connected ||
-                model.phoneSelection.isEmpty
-            )
+            Spacer(minLength: 12)
 
-            Button("New Folder") {
+            GlassIconButton(symbol: "folder.badge.plus", title: "New folder") {
                 model.showNewFolderPrompt = true
             }
             .disabled(model.isBusy || !model.connected)
 
-            Button("Delete") {
+            GlassIconButton(symbol: "trash", title: "Delete selected", role: .destructive) {
                 model.showDeleteConfirmation = true
             }
-            .disabled(
-                model.isBusy ||
-                !model.connected ||
-                model.phoneSelection.isEmpty
-            )
-
-            Spacer()
-
-            if model.isBusy {
-                ProgressView()
-                    .controlSize(.small)
-            }
+            .disabled(model.isBusy || !model.connected || model.phoneSelection.isEmpty)
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .glassSurface(cornerRadius: 19)
     }
 
-    private var localPane: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Text("Mac")
-                    .font(.headline)
+    private func transferCapsule(progress: Double) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: "arrow.left.arrow.right")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(Color.accentColor)
 
-                Spacer()
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 12) {
+                    Text(model.progressName.isEmpty ? "Transferring…" : model.progressName)
+                        .font(.system(size: 11, weight: .medium))
+                        .lineLimit(1)
 
-                Button {
-                    model.goUpLocal()
-                } label: {
-                    Image(systemName: "arrow.up")
-                }
-                .buttonStyle(.borderless)
-                .disabled(!model.canGoUpLocally)
-            }
+                    Spacer(minLength: 8)
 
-            Text(model.localPathLabel)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-
-            List(selection: $model.localSelection) {
-                ForEach(model.localEntries) { entry in
-                    HStack(spacing: 8) {
-                        Image(systemName: entry.isFolder ? "folder.fill" : "doc")
-                            .foregroundStyle(entry.isFolder ? .yellow : .secondary)
-                            .frame(width: 20)
-
-                        Text(entry.name)
-                            .lineLimit(1)
-
-                        Spacer()
-
-                        if !entry.isFolder {
-                            Text(formatBytes(entry.size))
-                                .foregroundStyle(.secondary)
-                                .font(.caption)
-                        }
-                    }
-                    .contentShape(Rectangle())
-                    .tag(entry.id)
-                    .onTapGesture(count: 2) {
-                        model.enterLocal(entry)
-                    }
-                }
-            }
-            .listStyle(.inset)
-        }
-        .padding(12)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-
-    private var phonePane: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Text("Phone")
-                    .font(.headline)
-
-                Spacer()
-
-                Button {
-                    model.goUpPhone()
-                } label: {
-                    Image(systemName: "arrow.up")
-                }
-                .buttonStyle(.borderless)
-                .disabled(!model.connected || model.phonePath == "/")
-            }
-
-            if model.connected {
-                Text(model.phonePath)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-
-                List(selection: $model.phoneSelection) {
-                    ForEach(model.phoneEntries) { entry in
-                        HStack(spacing: 8) {
-                            Image(systemName: entry.isFolder ? "folder.fill" : "doc")
-                                .foregroundStyle(entry.isFolder ? .yellow : .secondary)
-                                .frame(width: 20)
-
-                            Text(entry.name)
-                                .lineLimit(1)
-
-                            Spacer()
-
-                            if !entry.isFolder {
-                                Text(formatBytes(entry.size))
-                                    .foregroundStyle(.secondary)
-                                    .font(.caption)
-                            }
-                        }
-                        .contentShape(Rectangle())
-                        .tag(entry.handle)
-                        .onTapGesture(count: 2) {
-                            model.enterPhone(entry)
-                        }
-                    }
-                }
-                .listStyle(.inset)
-            } else {
-                Spacer()
-
-                VStack(spacing: 12) {
-                    Image(systemName: "iphone")
-                        .font(.system(size: 42))
+                    Text("\(Int(progress * 100))%")
+                        .font(.system(size: 10, weight: .medium, design: .rounded))
+                        .monospacedDigit()
                         .foregroundStyle(.secondary)
-
-                    Text("Connect phone")
-                        .font(.title3)
-                        .fontWeight(.semibold)
-
-                    Text("Unlock the phone and choose “Transfer files”\nwhen the USB notification appears.")
-                        .multilineTextAlignment(.center)
-                        .foregroundStyle(.secondary)
-
-                    Button("Connect") {
-                        model.connect()
-                    }
                 }
-                .frame(maxWidth: .infinity)
-
-                Spacer()
-            }
-        }
-        .padding(12)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-
-    private var statusBar: some View {
-        HStack(spacing: 10) {
-            if model.connected {
-                Text(model.deviceModel)
-                    .fontWeight(.medium)
-
-                Text(
-                    "\(formatBytes(model.storageFree)) free of " +
-                    "\(formatBytes(model.storageCapacity))"
-                )
-                .foregroundStyle(.secondary)
-            } else {
-                Text(model.statusMessage.isEmpty
-                     ? "Waiting for phone… plug in and choose “Transfer files”"
-                     : model.statusMessage)
-                    .foregroundStyle(.secondary)
-            }
-
-            Spacer()
-
-            if let progress = model.progress {
-                Text(model.progressName)
-                    .lineLimit(1)
-                    .frame(maxWidth: 180, alignment: .trailing)
 
                 ProgressView(value: progress)
-                    .frame(width: 150)
-
-                Text("\(Int(progress * 100))%")
-                    .monospacedDigit()
-                    .frame(width: 42, alignment: .trailing)
+                    .tint(.accentColor)
+                    .frame(width: 230)
             }
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+        .frame(width: 310)
+        .glassSurface(cornerRadius: 17)
+        .accessibilityElement(children: .combine)
     }
 }
