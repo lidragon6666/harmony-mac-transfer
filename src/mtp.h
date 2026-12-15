@@ -111,6 +111,8 @@ struct UsbDeviceDesc {
 };
 // List USB devices exposing a PTP/MTP interface (class 6/1/1 or vendor MTP).
 std::vector<UsbDeviceDesc> listMtpDevices();
+// Human-readable dump of every USB device and its interfaces (diagnostics).
+std::string dumpUsbDevices();
 // Open first matching device (vid=0 => any). Throws hm::Error with guidance.
 std::unique_ptr<Transport> openUsbTransport(uint16_t vid = 0, uint16_t pid = 0);
 

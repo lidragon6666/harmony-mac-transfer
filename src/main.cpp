@@ -20,6 +20,7 @@ constexpr int kRuntimeError = 1;
 void printUsage(std::ostream& out) {
     out << "Usage:\n"
         << "  hmmtp detect\n"
+        << "  hmmtp usb-dump\n"
         << "  hmmtp info\n"
         << "  hmmtp storages\n"
         << "  hmmtp ls [path]\n"
@@ -157,6 +158,11 @@ int run(int argc, char** argv) {
     }
 
     const std::string command = argv[1];
+
+    if (command == "usb-dump") {
+        std::cout << hm::dumpUsbDevices();
+        return 0;
+    }
 
     if (command == "detect") {
         if (argc != 2) {

@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <climits>
+#include <cstdio>
 #include <cstdint>
 #include <sstream>
 #include <string>
@@ -471,6 +472,62 @@ std::unique_ptr<Transport> openUsbTransport(uint16_t vid, uint16_t pid) {
                 "select Transfer files, then reconnect it if needed.");
 }
 
+std::string dumpUsbDevices() {
+    libusb_context* context = usbContext();
+    DeviceList list;
+    const ssize_t count = libusb_get_device_list(context, &list.devices);
+    if (count < 0) {
+        throw Error(operationError("Could not enumerate USB devices",
+                                   static_cast<int>(count)));
+    }
+    std::ostringstream out;
+    char buf[256];
+    for (ssize_t i = 0; i < count; ++i) {
+        libusb_device* device = list.devices[i];
+        libusb_device_descriptor descriptor{};
+        if (!readDeviceDescriptor(device, &descriptor)) continue;
+        libusb_device_handle* handle = nullptr;
+        const bool opened =
+            libusb_open(device, &handle) == LIBUSB_SUCCESS && handle;
+        std::snprintf(buf, sizeof(buf), "%04x:%04x bus %d addr %d %s %s\n",
+                      descriptor.idVendor, descriptor.idProduct,
+                      libusb_get_bus_number(device),
+                      libusb_get_device_address(device),
+                      opened ? readStringDescriptor(handle, descriptor.iManufacturer).c_str() : "",
+                      opened ? readStringDescriptor(handle, descriptor.iProduct).c_str() : "");
+        out << buf;
+        for (uint8_t c = 0; c < descriptor.bNumConfigurations; ++c) {
+            libusb_config_descriptor* config = nullptr;
+            if (libusb_get_config_descriptor(device, c, &config) != LIBUSB_SUCCESS)
+                continue;
+            for (uint8_t n = 0; n < config->bNumInterfaces; ++n) {
+                const libusb_interface& interface = config->interface[n];
+                for (int a = 0; a < interface.num_altsetting; ++a) {
+                    const libusb_interface_descriptor& alt = interface.altsetting[a];
+                    std::snprintf(buf, sizeof(buf),
+                        "  cfg %u iface %u alt %u class %02x sub %02x proto %02x endpoints %u name \"%s\"\n",
+                        config->bConfigurationValue, alt.bInterfaceNumber,
+                        alt.bAlternateSetting, alt.bInterfaceClass,
+                        alt.bInterfaceSubClass, alt.bInterfaceProtocol,
+                        alt.bNumEndpoints,
+                        opened ? readStringDescriptor(handle, alt.iInterface).c_str() : "");
+                    out << buf;
+                    for (uint8_t e = 0; e < alt.bNumEndpoints; ++e) {
+                        const libusb_endpoint_descriptor& ep = alt.endpoint[e];
+                        std::snprintf(buf, sizeof(buf),
+                            "    ep %02x attr %02x maxpacket %u\n",
+                            ep.bEndpointAddress, ep.bmAttributes, ep.wMaxPacketSize);
+                        out << buf;
+                    }
+                }
+            }
+            libusb_free_config_descriptor(config);
+        }
+        if (opened) libusb_close(handle);
+    }
+    return out.str();
+}
+
 #else
 
 std::vector<UsbDeviceDesc> listMtpDevices() {
@@ -479,6 +536,10 @@ std::vector<UsbDeviceDesc> listMtpDevices() {
 
 std::unique_ptr<Transport> openUsbTransport(uint16_t, uint16_t) {
     throw Error("built without libusb support; USB transport is unavailable");
+}
+
+std::string dumpUsbDevices() {
+    throw Error("built without libusb support; USB dump is unavailable");
 }
 
 #endif
